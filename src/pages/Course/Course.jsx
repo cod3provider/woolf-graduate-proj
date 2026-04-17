@@ -7,149 +7,139 @@ import { useAuth } from "../../context/AuthContext.jsx";
 
 import CourseSidebar from "./components/CourseSidebar";
 import CourseTopBar from "./components/CourseTopBar";
-import lessonsData from "./data/lessonData";
 import useCourseProgress from "./hooks/useCourseProgress";
 import useProAccess from "./hooks/useProAccess";
 
 import cl from "./Course.module.css";
+import { api } from "@/services/api.js";
+import LessonRenderer from "@pages/Course/renderers/LessonRenderer.jsx";
 
 const AVATAR_STORAGE_KEY = "tasty-python-avatar-color";
 const AVATAR_MODE_STORAGE_KEY = "tasty-python-avatar-mode";
 
 const Course = () => {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
-
-  const { progress, completeLesson, resetProgress } = useCourseProgress(
-    lessonsData.length
-  );
-
-  const { hasProAccess, grantProAccess } = useProAccess();
-  const { user, loading, openAuthModal } = useAuth();
-
-  const { lessonSlug } = useParams();
+  const { courseSlug, lessonSlug } = useParams();
   const navigate = useNavigate();
 
-  const { completedLessonIds, highestUnlockedLessonId } = progress;
+  const [dbLessons, setDbLessons] = useState([]);
+  const [currentFullLesson, setCurrentFullLesson] = useState(null);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+
+  const { user, loading: authLoading, openAuthModal } = useAuth();
+  const { hasProAccess, grantProAccess } = useProAccess();
+  // const courseId = dbLessons[0]?.course_id ?? null;
+  const courseId = useMemo(() => {
+    return dbLessons.length > 0 ? dbLessons[0].course_id : null;
+  }, [dbLessons]);
+  const { completedLessonIds, completeLesson } = useCourseProgress(courseId);
 
   const userInitial =
     user?.displayName?.trim()?.charAt(0)?.toUpperCase() ||
     user?.email?.trim()?.charAt(0)?.toUpperCase() ||
     "U";
-
   const userPhoto = user?.photoURL || "";
+  const avatarMode = localStorage.getItem(AVATAR_MODE_STORAGE_KEY) || (userPhoto ? "photo" : "initial");
+  const avatarColor = localStorage.getItem(AVATAR_STORAGE_KEY) || "#f4af25";
 
-  const avatarMode =
-    localStorage.getItem(AVATAR_MODE_STORAGE_KEY) ||
-    (userPhoto ? "photo" : "initial");
+  useEffect(() => {
+    if (authLoading || !user || !courseSlug) return;
 
-  const avatarColor =
-    localStorage.getItem(AVATAR_STORAGE_KEY) || "#f4af25";
+    const fetchLessons = async () => {
+      try {
+        setIsLoading(true);
+        const data = await api.getCourseLessonsBySlug(courseSlug);
+        setDbLessons(data);
+      } catch (err) {
+        console.error("Error fetching course lessons", err);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchLessons();
+  }, [courseSlug, user, authLoading]);
 
-  const baseLessons = useMemo(() => {
-    return lessonsData.map((lesson) => {
-      const isLockedByAccess = !lesson.isFree && !hasProAccess;
+  useEffect(() => {
+    if (!lessonSlug || dbLessons.length === 0) return;
 
+    const fetchFullLesson = async () => {
+      try {
+        setCurrentFullLesson(null);
+        const data = await api.getFullLesson(courseSlug, lessonSlug);
+        setCurrentFullLesson(data);
+      } catch (err) {
+        console.error("Error fetching lesson content", err);
+      }
+    };
+    fetchFullLesson();
+  }, [courseSlug, lessonSlug, dbLessons]);
+
+  const lessons = useMemo(() => {
+    const lastCompletedIndex = dbLessons.reduce(
+      (max, l, i) => (completedLessonIds.includes(l.id) ? Math.max(max, i) : max),
+      -1
+    );
+
+    return dbLessons.map((lesson, index) => {
+      const isLockedByAccess = !lesson.is_free && !hasProAccess;
       let status = "locked";
 
-      if (completedLessonIds.includes(lesson.id)) {
+      const isCompleted = completedLessonIds.includes(lesson.id);
+
+      if (isCompleted) {
         status = "passed";
-      } else if (!isLockedByAccess && lesson.id <= highestUnlockedLessonId) {
+      } else if (!isLockedByAccess && (lesson.is_free || index <= lastCompletedIndex + 2)) {
         status = "available";
       }
 
-      return {
-        ...lesson,
-        status,
-      };
+      if (lesson.slug === lessonSlug) status = "active";
+
+      return { ...lesson, status, isCompleted };
     });
-  }, [completedLessonIds, highestUnlockedLessonId, hasProAccess]);
+  }, [dbLessons, completedLessonIds, hasProAccess, lessonSlug]);
 
-  const accessibleLessons = baseLessons.filter(
-    (lesson) => lesson.status !== "locked"
-  );
+  const activeLessonIndex = lessons.findIndex(l => l.slug === lessonSlug);
+  const activeLesson = lessons[activeLessonIndex] ?? dbLessons[0];
 
-  const firstOpenLesson =
-    accessibleLessons.find((lesson) => lesson.status === "available") ||
-    accessibleLessons[accessibleLessons.length - 1] ||
-    baseLessons[0];
-
-  const requestedLesson = baseLessons.find(
-    (lesson) => lesson.slug === lessonSlug
-  );
-
-  const activeLesson =
-    requestedLesson && requestedLesson.status !== "locked"
-      ? requestedLesson
-      : firstOpenLesson;
-
-  const lessons = baseLessons.map((lesson) => ({
-    ...lesson,
-    status: lesson.id === activeLesson.id ? "active" : lesson.status,
-  }));
-
-  const activeLessonIndex = lessons.findIndex(
-    (lesson) => lesson.id === activeLesson.id
-  );
-
-  const nextAccessibleLesson = lessons
-    .slice(activeLessonIndex + 1)
-    .find((lesson) => lesson.status !== "locked");
-
-  const previousAccessibleLesson = [...lessons]
-    .slice(0, activeLessonIndex)
-    .reverse()
-    .find((lesson) => lesson.status !== "locked");
-
-  const isLastAccessibleLesson = !nextAccessibleLesson;
-
-  const ActiveLessonComponent = activeLesson.component;
+  const nextLesson = lessons.slice(activeLessonIndex + 1).find(l => l.status !== 'locked');
+  const prevLesson = [...lessons].slice(0, activeLessonIndex).reverse().find(l => l.status !== 'locked');
 
   useEffect(() => {
-    if (!lessonSlug || !requestedLesson || requestedLesson.status === "locked") {
-      navigate(`/course/${activeLesson.slug}`, { replace: true });
+    if (!isLoading && dbLessons.length > 0 && !lessonSlug) {
+      navigate(`/course/${courseSlug}/${dbLessons[0].slug}`, { replace: true });
     }
-  }, [lessonSlug, requestedLesson, activeLesson.slug, navigate]);
+  }, [isLoading, dbLessons, lessonSlug, courseSlug, navigate]);
 
   useEffect(() => {
-    if (!loading && !user) {
-      openAuthModal(lessonSlug ? `/course/${lessonSlug}` : "/course/closure");
+    if (!authLoading && !user) {
+      openAuthModal(`/course/${courseSlug}/${lessonSlug || ""}`);
       navigate("/", { replace: true });
     }
-  }, [user, loading, lessonSlug, navigate, openAuthModal]);
+  }, [user, authLoading, lessonSlug, courseSlug, navigate, openAuthModal]);
 
   useEffect(() => {
     setIsSidebarOpen(false);
   }, [lessonSlug]);
 
   const handleLessonSelect = (lessonId) => {
-    const targetLesson = lessons.find((lesson) => lesson.id === lessonId);
+    const lesson = lessons.find(l => l.id === lessonId);
+    if (!lesson || lesson.status === 'locked') return;
+    navigate(`/course/${courseSlug}/${lesson.slug}`);
+  };
 
-    if (!targetLesson || targetLesson.status === "locked") {
-      return;
+  if (isLoading || !activeLesson) {
+    return <div className={cl.loader}>Loading course...</div>;
+  }
+
+  const handlePaymentComplete = async () => {
+    grantProAccess();
+    try {
+      const data = await api.getCourseLessonsBySlug(courseSlug);
+      setDbLessons(data);
+    } catch (err) {
+      console.error("Failed to refresh lessons after payment:", err);
     }
-
-    navigate(`/course/${targetLesson.slug}`);
-  };
-
-  const handlePreviousLesson = () => {
-    if (!previousAccessibleLesson) return;
-    navigate(`/course/${previousAccessibleLesson.slug}`);
-  };
-
-  const handleCompleteAndNext = () => {
-    completeLesson(activeLesson.id);
-
-    if (!nextAccessibleLesson) {
-      return;
-    }
-
-    navigate(`/course/${nextAccessibleLesson.slug}`);
-  };
-
-  const handleResetProgress = () => {
-    resetProgress();
-    navigate("/course/closure");
   };
 
   return (
@@ -171,7 +161,7 @@ const Course = () => {
       <div className={cl.content}>
         <CourseTopBar
           setIsSidebarOpen={setIsSidebarOpen}
-          moduleLabel={activeLesson.moduleLabel}
+          moduleLabel={courseSlug?.toUpperCase()}
           lessonTitle={activeLesson.title}
           hasProAccess={hasProAccess}
           onUpgradeClick={() => setIsPaymentModalOpen(true)}
@@ -181,14 +171,18 @@ const Course = () => {
           avatarColor={avatarColor}
         />
 
-        <ActiveLessonComponent />
+        {currentFullLesson ? (
+          <LessonRenderer lesson={currentFullLesson} />
+        ) : (
+          <div className={cl.loader}>Loading lesson content...</div>
+        )}
 
         <div className={cl.bottomNav}>
           <button
             type="button"
             className={cl.prevBtn}
-            onClick={handlePreviousLesson}
-            disabled={!previousAccessibleLesson}
+            onClick={() => prevLesson && navigate(`/course/${courseSlug}/${prevLesson.slug}`)}
+            disabled={!prevLesson}
           >
             <FaArrowLeft />
             <span>Previous</span>
@@ -196,29 +190,31 @@ const Course = () => {
 
           <button
             type="button"
-            className={cl.nextBtn}
-            onClick={handleCompleteAndNext}
+            className={`${cl.nextBtn} ${completedLessonIds.includes(activeLesson.id) && !nextLesson ? cl.nextBtnDone : ''}`}
+            onClick={() => {
+              completeLesson(activeLesson.id);
+              if (nextLesson) navigate(`/course/${courseSlug}/${nextLesson.slug}`);
+            }}
+            disabled={completedLessonIds.includes(activeLesson.id) && !nextLesson}
           >
             <span>
-              {isLastAccessibleLesson ? "Mark as Completed" : "Complete & Next"}
+              {completedLessonIds.includes(activeLesson.id) && !nextLesson
+                ? "Completed!"
+                : !nextLesson
+                ? "Mark as Completed"
+                : "Complete & Next"}
             </span>
-            {!isLastAccessibleLesson && <FaArrowRight />}
+            {nextLesson && <FaArrowRight />}
           </button>
         </div>
 
         <PaymentModal
           isOpen={isPaymentModalOpen}
           onClose={() => setIsPaymentModalOpen(false)}
-          onPaymentSuccess={grantProAccess}
+          // onPaymentSuccess={grantProAccess}
+          onPaymentSuccess={handlePaymentComplete}
+          courseId={courseId}
         />
-
-        <button
-          type="button"
-          className={cl.resetBtn}
-          onClick={handleResetProgress}
-        >
-          Reset Progress
-        </button>
       </div>
     </section>
   );

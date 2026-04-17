@@ -126,13 +126,13 @@ const CodingTasksSection = ({
       {description && <p className={cl.sectionText}>{description}</p>}
 
       <div className={cl.tasksList}>
-        {tasks.map((task) => {
-          const state = runState[task.id];
+        {tasks.map((task, taskIndex) => {
+          const state = runState[task.id] ?? { status: 'idle', output: '', stderr: '', error: '', passed: null };
 
           return (
             <article key={task.id} className={cl.taskCard}>
               <div className={cl.taskHeader}>
-                <span className={cl.taskNumber}>{task.id}</span>
+                <span className={cl.taskNumber}>{taskIndex + 1}</span>
                 <h3 className={cl.taskTitle}>{task.title}</h3>
               </div>
 
@@ -144,7 +144,7 @@ const CodingTasksSection = ({
                 </div>
 
                 <PythonEditor
-                  value={codeByTask[task.id]}
+                  value={codeByTask[task.id] ?? task.starterCode ?? ''}
                   onChange={(value) => handleCodeChange(task.id, value)}
                   height="360px"
                 />
@@ -177,9 +177,7 @@ const CodingTasksSection = ({
                 </button>
               </div>
 
-              {(state.output ||
-                state.error ||
-                state.stderr ||
+              {(state.status === "done" ||
                 state.status === "running") && (
                 <div className={cl.outputWrap}>
                   <div className={cl.outputTop}>

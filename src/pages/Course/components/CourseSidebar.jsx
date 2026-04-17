@@ -20,9 +20,7 @@ const CourseSidebar = ({
 }) => {
   const { logOut } = useAuth();
 
-  const completedOrCurrentCount = lessons.filter(
-    (lesson) => lesson.status === "passed" || lesson.status === "active"
-  ).length;
+  const completedOrCurrentCount = lessons.filter(l => l.isCompleted).length;
 
   const progressPercent = Math.round(
     (completedOrCurrentCount / lessons.length) * 100
@@ -55,7 +53,7 @@ const CourseSidebar = ({
 
           <li>
             <NavLink
-              to="/course"
+              to="/"
               className={({ isActive }) =>
                 `${cl.link} ${isActive ? cl.active : ""}`
               }
@@ -103,8 +101,9 @@ const CourseSidebar = ({
       </div>
 
       <ul className={cl.lessonList}>
-        {lessons.map((lesson) => {
-          const isLocked = !lesson.isFree && !hasProAccess;
+        {lessons.map((lesson, index) => {
+          const isLocked = !lesson.is_free && !hasProAccess;
+          const displayOrder = index + 1;
 
           return (
             <li
@@ -120,8 +119,8 @@ const CourseSidebar = ({
               style={{ cursor: isLocked ? "not-allowed" : "pointer" }}
             >
               <div className={cl.lessonLeft}>
-                <span className={cl.lessonIcon}>
-                  {lesson.status === "passed" ? (
+                <span className={`${cl.lessonIcon} ${lesson.isCompleted ? cl.completedIcon : ''}`}>
+                  {lesson.isCompleted ? (
                     <FaCheck />
                   ) : isLocked ? (
                     <FaLock />
@@ -131,7 +130,8 @@ const CourseSidebar = ({
                 </span>
 
                 <span>
-                  {lesson.number || String(lesson.id).padStart(2, "0")}.{" "}
+                  {displayOrder}.
+                  {/*{lesson.number || String(lesson.id).padStart(2, "0")}.{" "}*/}
                   {lesson.title}
                 </span>
               </div>
