@@ -29,6 +29,7 @@
   align-items: center;
   padding-bottom: 20px;
   border-bottom: 1px solid #eee;
+  margin-top: 50px;
   margin-bottom: 20px;
 }
 
@@ -249,7 +250,11 @@
 
 /* Превью */
 .previewContent {
-  max-width: 700px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  width: 100%;
+  max-width: 800px;
   margin: 0 auto;
 }
 
@@ -271,6 +276,10 @@
 .taskItem,
 .sectionBlock {
   color: #111827;
+}
+
+.managerContainer {
+  padding: 10px 16px;
 }
 
 .adminHeader {
@@ -320,19 +329,29 @@
 
 .addBtn {
   background: #f4af25;
+  transition: transform 0.2s ease;
 }
 
 .cancelButton {
   background: #df7165;
+  transition: transform 0.2s ease;
+}
+
+.ghostBtn {
+  padding: 12px 24px;
+  border: 1px solid transparent;
+  border-radius: 12px;
 }
 
 .addBtn:hover {
   background: #e5a014;
-  transform: translateY(-2px);
 }
 
 .ghostBtn:hover {
   background: #d6d6d6;
+}
+
+.addBtn:hover, .ghostBtn:hover, .saveBtn:hover {
   transform: translateY(-2px);
 }
 
@@ -411,18 +430,27 @@
   cursor: pointer;
 }
 
+.saveBtn, .ghostBtn {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
 .saveBtn {
-  background: #1a1a1a;
-  color: white;
-  border: none;
   padding: 14px 30px;
   border-radius: 10px;
   font-weight: 600;
+  color: white;
+  border: 1px solid transparent;
   cursor: pointer;
-  transition: opacity 0.2s;
+  background: #e5a014;
 }
 
-.saveBtn:hover { opacity: 0.9; }
+.saveBtn:hover {
+  color: #535bf2;
+}
 
 /* --- СПИСОК КУРСОВ (КАРТОЧКИ) --- */
 .courseGrid {
@@ -433,14 +461,14 @@
 }
 
 .courseCard {
-  background: white;
-  border: 1px solid #e5e7eb;
-  padding: 24px;
-  border-radius: 18px;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  padding: 24px;
   transition: box-shadow 0.3s, transform 0.3s;
+  border: 1px solid #e5e7eb;
+  border-radius: 18px;
+  background: white;
 }
 
 .courseCard:hover {
